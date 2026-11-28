@@ -128,7 +128,7 @@ void main() {
   });
 
   testWidgets('reached advice uses one stable-position indicator through save/remove; future stays closed', (t) async {
-    final store = await mount(t, day: 10);
+    final store = await mount(t, day: 11);
     final tile = find.byKey(const ValueKey('day-10'));
     await t.ensureVisible(tile); await t.pumpAndSettle();
     final star = find.descendant(of: tile, matching: find.byKey(const ValueKey('advice-star-indicator')));
@@ -147,6 +147,25 @@ void main() {
     expect(find.descendant(of: past, matching: find.byKey(const ValueKey('advice-star-indicator'))), findsOneWidget);
     expect(find.descendant(of: future, matching: find.byKey(const ValueKey('advice-star-indicator'))), findsNothing);
     expect(t.takeException(), isNull); await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('current day has a filled star independent of advice stars and hearts', (t) async {
+    final store = VisualStore()..saved.add(content.calendar.days[9].id);
+    await mount(t, store: store, day: 10);
+    final tile = find.byKey(const ValueKey('day-10'));
+    final current = find.byKey(const ValueKey('current-day-indicator'));
+    final heart = find.byKey(const ValueKey('advice-saved-indicator'));
+    final advice = find.byKey(const ValueKey('advice-star-indicator'));
+    expect(current, findsOneWidget);
+    expect(find.descendant(of: tile, matching: current), findsOneWidget);
+    expect(find.descendant(of: tile, matching: advice), findsNothing);
+    expect(find.descendant(of: tile, matching: heart), findsOneWidget);
+    expect(t.getRect(current).overlaps(t.getRect(heart)), isFalse);
+    expect(current, paints..path(style: PaintingStyle.fill));
+    final otherAdvice = find.descendant(
+      of: find.byKey(const ValueKey('day-3')), matching: advice);
+    expect(otherAdvice, paints..path(style: PaintingStyle.stroke));
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('14/17/18 places, external URL, unavailable/error and retry; old host actions stay compatible', (t) async {

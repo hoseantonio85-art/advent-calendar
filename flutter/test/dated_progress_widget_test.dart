@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,15 @@ class Memory implements AdventBoolStorage {
   final values=<String,bool>{};
   @override Future<bool?> read(String key)async=>values[key];
   @override Future<void> write(String key,bool value)async{values[key]=value;}
+}
+class BlockedReads extends Memory {
+  Completer<void>? pending;
+
+  @override
+  Future<bool?> read(String key) async {
+    await pending?.future;
+    return super.read(key);
+  }
 }
 void main() {
   setUpAll(zones.initializeTimeZones);
@@ -57,6 +67,47 @@ void main() {
     clock.value=DateTime.parse('2026-12-07T21:00:00Z');await tester.pump(const Duration(seconds:1));await tester.pumpAndSettle();
     expect(find.text('Засчитано 1 из 31 дней календаря'),findsOneWidget);expect(storage.values,before);
     await tester.tap(find.byTooltip('Закрыть'));await tester.pumpAndSettle();expect(find.text('1 / 31'),findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('one current-day marker follows Moscow midnight and resume while storage is pending', (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final clock = Clock(DateTime.parse('2026-12-07T20:59:59Z'));
+    final storage = BlockedReads();
+    await mount(tester, clock, repo(storage));
+    void checkMarker(int? expectedDay) {
+      final current = find.byKey(const ValueKey('current-day-indicator'));
+      if (expectedDay == null) {
+        expect(current, findsNothing);
+        return;
+      }
+      expect(current, findsOneWidget);
+      expect(find.descendant(of: find.byKey(ValueKey('day-$expectedDay')), matching: current), findsOneWidget);
+    }
+
+    checkMarker(7);
+    storage.pending = Completer<void>();
+    clock.value = DateTime.parse('2026-12-07T21:00:00Z');
+    await tester.pump(const Duration(seconds: 1));
+    checkMarker(8);
+
+    void resumeAt(String utc) {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      clock.value = DateTime.parse(utc);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    resumeAt('2026-12-09T21:00:00Z');
+    await tester.pump();
+    checkMarker(10);
+    resumeAt('2026-12-31T20:59:59Z');
+    await tester.pump();
+    checkMarker(31);
+    clock.value = DateTime.parse('2026-12-31T21:00:00Z');
+    await tester.pump(const Duration(seconds: 1));
+    checkMarker(null);
+    storage.pending!.complete();
+    await tester.pumpAndSettle();
+    checkMarker(null);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('restart restores credited views; late advice and repeated opens count once', (tester)async{

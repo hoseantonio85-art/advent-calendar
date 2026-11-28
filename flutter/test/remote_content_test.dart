@@ -51,11 +51,11 @@ class MemoryProgress implements AdventBoolStorage {
 }
 
 class MoscowClock implements AdventClock {
-  MoscowClock([this.day = 3]);
-  final int day;
+  MoscowClock([int day = 3]) : value = DateTime.utc(2026, 12, day, 12);
+  DateTime value;
 
   @override
-  DateTime nowUtc() => DateTime.utc(2026, 12, day, 12);
+  DateTime nowUtc() => value;
 }
 
 class Scenario {
@@ -415,8 +415,8 @@ void main() {
       return process.stdout as String;
     }
 
-    final tester = Scenario(),
-        time = CampaignTime.moscow(clock: MoscowClock(14));
+    final tester = Scenario(), clock = MoscowClock(14);
+    final time = CampaignTime.moscow(clock: clock);
     var body = fixture('baseline');
     final source = tester.configure(() => _reply(body));
     final load = AdventContent.load(
@@ -441,6 +441,17 @@ void main() {
     await t.pump();
 
     Finder tile(int day) => find.byKey(ValueKey('day-$day'));
+    Finder card(int day) =>
+        find.byKey(ValueKey('december-2026-${day.toString().padLeft(2, '0')}'));
+    void checkCurrent(int day) {
+      final marker = find.byKey(const ValueKey('current-day-indicator'));
+      expect(marker, findsOneWidget);
+      expect(find.descendant(of: tile(day), matching: marker), findsOneWidget);
+      for (var n = 1; n <= 31; n++) {
+        expect(card(n), findsOneWidget);
+      }
+    }
+
     double width(int day) => t.getSize(tile(day)).width;
     double row(int day) => t.getTopLeft(tile(day)).dy;
     Finder ornament(int day) => find.descendant(
@@ -468,6 +479,8 @@ void main() {
     }
 
     expect(source.snapshots.value!.contentVersion, 2);
+    checkCurrent(14);
+    final originalCard = t.element(card(14));
     expect(width(14), greaterThan(width(16)));
     expect(row(14), row(13));
     expect(row(16), row(15));
@@ -478,10 +491,14 @@ void main() {
     await publish('time');
     expect(find.textContaining('18:30'), findsWidgets);
     await close();
+    checkCurrent(14);
+    expect(t.element(card(14)), same(originalCard));
     await open(14);
     expect(find.textContaining('19:00'), findsWidgets);
     await close();
     await publish('move');
+    checkCurrent(14);
+    expect(t.element(card(14)), same(originalCard));
     expect(width(16), greaterThan(width(14)));
     expect(row(14), row(15));
     expect(row(16), row(17));
@@ -495,6 +512,11 @@ void main() {
     expect(find.text('Тестовая встреча «Снежный шар»'), findsWidgets);
     await close();
     expect(find.text('1 / 31'), findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    clock.value = DateTime.utc(2026, 12, 15, 21);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    checkCurrent(16);
     await t.pumpWidget(const SizedBox());
   });
 

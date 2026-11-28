@@ -40,6 +40,7 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   String? _noticeMessage;
   int _noticeVersion = 0;
   Timer? _midnight;
+  late DateTime _today;
   final _creditedDays = ValueNotifier<Set<String>>({});
   late AdventContent _content;
   late AdventProgress _progress;
@@ -56,6 +57,7 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     _heroMotion = AnimationController(vsync:this,duration:const Duration(seconds:9));
     _starMotion = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _noticeMotion = AnimationController(vsync: this, duration: const Duration(milliseconds: 230), reverseDuration: const Duration(milliseconds: 180));
+    _today = widget.time.today;
     final updates = widget.content.updates;
     _bindContent(updates?.snapshots.value ?? widget.content);
     updates?.snapshots.addListener(_receiveContent);
@@ -114,6 +116,9 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     final progress = _progress, savedAdvice = _savedAdvice;
     _midnight?.cancel();
     final now = tz.TZDateTime.from(widget.time.clock.nowUtc(), widget.time.location);
+    final today = civilDate(now);
+    // The calendar date updates independently of asynchronous progress reads.
+    if (today != _today) setState(() => _today = today);
     final next = tz.TZDateTime(widget.time.location, now.year, now.month, now.day + 1);
     _midnight = Timer(next.difference(now), _refresh);
     try {
@@ -223,6 +228,7 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 450),
       child: LayoutBuilder(builder: (context, constraints) {
         final width = constraints.maxWidth;
+        final today = _today;
         final rows = <List<AdventDay>>[];
         var row = <AdventDay>[], used = 0;
         for (final day in _content.calendar.days) {
@@ -243,13 +249,15 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
           _Hero(content: _content, motion: _heroMotion, stars: _starMotion, width: width),
           _ProgressPanel(opened: _creditedDays.value.length, onTap: _openHistory),
           if (_error != null) TextButton(onPressed: _refresh, child: Text(_error!, style: const TextStyle(color: _gold))),
-          for (final row in rows) Padding(padding: EdgeInsets.only(bottom: row == rows.last ? 0 : gap), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final row in rows) Padding(key: ValueKey('row-${row.first.id}'),
+            padding: EdgeInsets.only(bottom: row == rows.last ? 0 : gap), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (var i = 0; i < row.length; i++) ...[
               if (i > 0) SizedBox(width: gap),
-              SizedBox(width: ((width - (width <= 380 ? 24 : 32) - gap * 2) / 3) * row[i].columns + gap * (row[i].columns - 1),
+              SizedBox(key: ValueKey(row[i].id),
+                width: ((width - (width <= 380 ? 24 : 32) - gap * 2) / 3) * row[i].columns + gap * (row[i].columns - 1),
                 height: tileHeight * math.max(1, MediaQuery.textScalerOf(context).scale(1)),
-                child: _Tile(day: row[i], viewportWidth: width, content: _content, date: widget.time.today,
-                  available: _content.calendar.isAvailable(row[i], widget.time.today),
+                child: _Tile(day: row[i], viewportWidth: width, content: _content, date: today,
+                  available: _content.calendar.isAvailable(row[i], today),
                   motion: _motion, saved:_savedIds.contains(row[i].id), onTap: () => _open(row[i])))
             ]
           ])),
@@ -424,11 +432,14 @@ class _Tile extends StatelessWidget {
                     shadows:const [Shadow(color:Color(0x99250c0b),offset:Offset(0,1),blurRadius:10)]))))),
             ],
             Positioned.fill(child:IgnorePointer(child:AnimatedBuilder(animation:motion,builder:(_,__)=>CustomPaint(painter:_WinterPainter(day:n,phase:motion.value,today:today,snow:event==null,locked:locked,radius:radius))))),
-            if(event==null&&available)
-              Positioned(top:9,right:10,child:saved
+            if(today)
+              const Positioned(top:9,right:10,child:CustomPaint(
+                key:ValueKey('current-day-indicator'),size:Size.square(17),painter:_SparkPainter(_gold))),
+            if(event==null&&available&&(saved||!today))
+              Positioned(top:today?35:9,right:10,child:saved
                 ? const _SavedHeart(key:ValueKey('advice-saved-indicator'))
-                : const CustomPaint(key:ValueKey('advice-star-indicator'),size:Size.square(17),painter:_SparkPainter(_gold)))
-            else if(today)const Positioned(top:9,right:10,child:CustomPaint(size:Size.square(17),painter:_SparkPainter(_gold))),
+                : const CustomPaint(key:ValueKey('advice-star-indicator'),size:Size.square(17),
+                    painter:_SparkPainter(_gold,outlined:true))),
           ])),
         )))));
   }
@@ -753,12 +764,21 @@ class _HistoryState extends State<_HistorySheet>{
 }
 
 class _SparkPainter extends CustomPainter{
-  const _SparkPainter(this.color);final Color color;
+  const _SparkPainter(this.color,{this.outlined=false});
+  final Color color;
+  final bool outlined;
   @override
-  void paint(Canvas canvas,Size size){canvas.save();canvas.scale(size.width/160,size.height/160);
-    canvas.drawPath(Path()..moveTo(81,10)..cubicTo(85,54,108,75,151,80)..cubicTo(111,87,87,109,81,150)..cubicTo(74,108,50,87,10,80)..cubicTo(51,73,75,53,81,10)..close(),Paint()..color=color);canvas.restore();}
+  void paint(Canvas canvas,Size size){
+    final paint=Paint()..color=color;
+    if(outlined){
+      paint..style=PaintingStyle.stroke..strokeWidth=10..strokeJoin=StrokeJoin.round;
+    }
+    canvas.save();canvas.scale(size.width/160,size.height/160);
+    canvas.drawPath(Path()..moveTo(81,10)..cubicTo(85,54,108,75,151,80)..cubicTo(111,87,87,109,81,150)..cubicTo(74,108,50,87,10,80)..cubicTo(51,73,75,53,81,10)..close(),paint);
+    canvas.restore();
+  }
   @override
-  bool shouldRepaint(_SparkPainter old)=>color!=old.color;
+  bool shouldRepaint(_SparkPainter old)=>color!=old.color||outlined!=old.outlined;
 }
 class _Kicker extends StatelessWidget{
   const _Kicker(this.text);final String text;
