@@ -431,15 +431,15 @@ class _Tile extends StatelessWidget {
                   style:TextStyle(color:const Color(0xfff9f7ee),fontSize:titleSize,height:1.13,letterSpacing:-.025*titleSize,fontWeight:FontWeight.w700,
                     shadows:const [Shadow(color:Color(0x99250c0b),offset:Offset(0,1),blurRadius:10)]))))),
             ],
-            Positioned.fill(child:IgnorePointer(child:AnimatedBuilder(animation:motion,builder:(_,__)=>CustomPaint(painter:_WinterPainter(day:n,phase:motion.value,today:today,snow:event==null,locked:locked,radius:radius))))),
-            if(today)
-              const Positioned(top:9,right:10,child:CustomPaint(
-                key:ValueKey('current-day-indicator'),size:Size.square(17),painter:_SparkPainter(_gold))),
-            if(event==null&&available&&(saved||!today))
-              Positioned(top:today?35:9,right:10,child:saved
+            Positioned.fill(child:IgnorePointer(child:AnimatedBuilder(animation:motion,builder:(_,__)=>CustomPaint(
+              key:today?const ValueKey('current-day-indicator'):null,
+              painter:_WinterPainter(day:n,phase:motion.value,today:today,snow:event==null,locked:locked,radius:radius))))),
+            if(event==null&&available)
+              Positioned(top:9,right:10,child:saved
                 ? const _SavedHeart(key:ValueKey('advice-saved-indicator'))
-                : const CustomPaint(key:ValueKey('advice-star-indicator'),size:Size.square(17),
-                    painter:_SparkPainter(_gold,outlined:true))),
+                : const CustomPaint(key:ValueKey('advice-star-indicator'),size:Size.square(17),painter:_SparkPainter(_gold)))
+            else if(today)const Positioned(top:9,right:10,child:CustomPaint(
+              key:ValueKey('current-event-star'),size:Size.square(17),painter:_SparkPainter(_gold))),
           ])),
         )))));
   }
@@ -764,21 +764,12 @@ class _HistoryState extends State<_HistorySheet>{
 }
 
 class _SparkPainter extends CustomPainter{
-  const _SparkPainter(this.color,{this.outlined=false});
-  final Color color;
-  final bool outlined;
+  const _SparkPainter(this.color);final Color color;
   @override
-  void paint(Canvas canvas,Size size){
-    final paint=Paint()..color=color;
-    if(outlined){
-      paint..style=PaintingStyle.stroke..strokeWidth=10..strokeJoin=StrokeJoin.round;
-    }
-    canvas.save();canvas.scale(size.width/160,size.height/160);
-    canvas.drawPath(Path()..moveTo(81,10)..cubicTo(85,54,108,75,151,80)..cubicTo(111,87,87,109,81,150)..cubicTo(74,108,50,87,10,80)..cubicTo(51,73,75,53,81,10)..close(),paint);
-    canvas.restore();
-  }
+  void paint(Canvas canvas,Size size){canvas.save();canvas.scale(size.width/160,size.height/160);
+    canvas.drawPath(Path()..moveTo(81,10)..cubicTo(85,54,108,75,151,80)..cubicTo(111,87,87,109,81,150)..cubicTo(74,108,50,87,10,80)..cubicTo(51,73,75,53,81,10)..close(),Paint()..color=color);canvas.restore();}
   @override
-  bool shouldRepaint(_SparkPainter old)=>color!=old.color||outlined!=old.outlined;
+  bool shouldRepaint(_SparkPainter old)=>color!=old.color;
 }
 class _Kicker extends StatelessWidget{
   const _Kicker(this.text);final String text;

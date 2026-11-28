@@ -443,6 +443,7 @@ void main() {
     Finder tile(int day) => find.byKey(ValueKey('day-$day'));
     Finder card(int day) =>
         find.byKey(ValueKey('december-2026-${day.toString().padLeft(2, '0')}'));
+    final currentEventStar = find.byKey(const ValueKey('current-event-star'));
     void checkCurrent(int day) {
       final marker = find.byKey(const ValueKey('current-day-indicator'));
       expect(marker, findsOneWidget);
@@ -480,6 +481,8 @@ void main() {
 
     expect(source.snapshots.value!.contentVersion, 2);
     checkCurrent(14);
+    expect(find.descendant(of: tile(14), matching: currentEventStar),
+        findsOneWidget);
     final originalCard = t.element(card(14));
     expect(width(14), greaterThan(width(16)));
     expect(row(14), row(13));
@@ -498,6 +501,7 @@ void main() {
     await close();
     await publish('move');
     checkCurrent(14);
+    expect(currentEventStar, findsNothing);
     expect(t.element(card(14)), same(originalCard));
     expect(width(16), greaterThan(width(14)));
     expect(row(14), row(15));
@@ -517,6 +521,9 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pump();
     checkCurrent(16);
+    expect(currentEventStar, findsOneWidget);
+    expect(find.descendant(of: tile(16), matching: currentEventStar),
+        findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

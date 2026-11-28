@@ -149,22 +149,33 @@ void main() {
     expect(t.takeException(), isNull); await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('current day has a filled star independent of advice stars and hearts', (t) async {
-    final store = VisualStore()..saved.add(content.calendar.days[9].id);
-    await mount(t, store: store, day: 10);
+  testWidgets('current advice keeps the approved star and heart slot inside its gold frame', (t) async {
+    await mount(t, day: 10);
     final tile = find.byKey(const ValueKey('day-10'));
+    await t.ensureVisible(tile);
+    await t.pumpAndSettle();
     final current = find.byKey(const ValueKey('current-day-indicator'));
-    final heart = find.byKey(const ValueKey('advice-saved-indicator'));
-    final advice = find.byKey(const ValueKey('advice-star-indicator'));
+    final heart = find.descendant(of: tile, matching: find.byKey(const ValueKey('advice-saved-indicator')));
+    final advice = find.descendant(of: tile, matching: find.byKey(const ValueKey('advice-star-indicator')));
+    final eventStar = find.byKey(const ValueKey('current-event-star'));
     expect(current, findsOneWidget);
     expect(find.descendant(of: tile, matching: current), findsOneWidget);
-    expect(find.descendant(of: tile, matching: advice), findsNothing);
-    expect(find.descendant(of: tile, matching: heart), findsOneWidget);
-    expect(t.getRect(current).overlaps(t.getRect(heart)), isFalse);
-    expect(current, paints..path(style: PaintingStyle.fill));
-    final otherAdvice = find.descendant(
-      of: find.byKey(const ValueKey('day-3')), matching: advice);
-    expect(otherAdvice, paints..path(style: PaintingStyle.stroke));
+    expect(current, paints..rrect(style: PaintingStyle.stroke));
+    expect(advice, paints..path(style: PaintingStyle.fill));
+    final slot = t.getRect(advice);
+    await open(t, 10);
+    await t.ensureVisible(find.text('Сохранить совет'));
+    await t.tap(find.text('Сохранить совет'));
+    await t.pumpAndSettle();
+    await close(t);
+    expect(advice, findsNothing);
+    expect(t.getRect(heart), slot);
+    expect(find.descendant(of: tile, matching: current), findsOneWidget);
+    expect(eventStar, findsNothing);
+    final previousAdvice = find.descendant(
+      of: find.byKey(const ValueKey('day-3')),
+      matching: find.byKey(const ValueKey('advice-star-indicator')));
+    expect(previousAdvice, paints..path(style: PaintingStyle.fill));
     await t.pumpWidget(const SizedBox());
   });
 
