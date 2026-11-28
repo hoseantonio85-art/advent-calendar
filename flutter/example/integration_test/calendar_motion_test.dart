@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import '../../test/fixtures/accepted_calendar.dart';
 
 class Clock implements AdventClock {
   @override
@@ -44,7 +45,7 @@ void main() {
     expect(entryOpens, 4);
     await tester.pumpWidget(const SizedBox());
     tzdata.initializeTimeZones();
-    final content = await AdventContent.load(), store = Store();
+    final content = AdventContent.decode(acceptedCalendarJson), store = Store();
     store.ids.addAll(content.calendar.days.where((d) => d.kind == DayKind.event && !d.revealOnDate).take(7).map((d) => d.id));
     final time = CampaignTime.moscow(clock: Clock()), reduced = ValueNotifier(false);
     // Real DataStore/shared_preferences path, in an isolated test account.

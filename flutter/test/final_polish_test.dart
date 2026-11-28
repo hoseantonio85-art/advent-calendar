@@ -11,6 +11,7 @@ import 'package:timezone/data/latest.dart' as zones;
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'visual_test.dart' show TestAssets, VisualClock, VisualStore;
+import 'fixtures/accepted_calendar.dart';
 
 class PendingStore extends VisualStore {
   final gate = Completer<void>();
@@ -48,7 +49,7 @@ class ReorderedStore extends VisualStore {
 
 void main() {
   setUpAll(zones.initializeTimeZones);
-  final source = File('assets/advent/calendar_2026.json').readAsStringSync();
+  final source = acceptedCalendarJson;
   final content = AdventContent.decode(source);
   const mapUrl = 'https://yandex.com/maps/org/navka_arena/26422616706/';
 

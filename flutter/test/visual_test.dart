@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import 'fixtures/accepted_calendar.dart';
 
 class VisualClock implements AdventClock {
   VisualClock([DateTime? date]):value=date??DateTime.utc(2026,12,15,9);
@@ -44,7 +45,7 @@ void main(){
       if(await emoji.exists()){await (FontLoader('Noto Color Emoji')..addFont(Future.value(ByteData.sublistView(await emoji.readAsBytes())))).load();}
       await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
     });
-    final content=AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+    final content=AdventContent.decode(acceptedCalendarJson);
     final assets=TestAssets();
     addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
     Future<void> capture(String name)async{

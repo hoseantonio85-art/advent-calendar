@@ -9,14 +9,16 @@ class SystemClock implements AdventClock {
   DateTime nowUtc() => DateTime.now().toUtc();
 }
 class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.updates, this.clock});
+  final AdventContentUpdates? updates;
+  final AdventClock? clock;
   @override
   State<MyApp> createState() => _AppState();
 }
 class _AppState extends State<MyApp> {
   final storage = PreferencesBoolStorage();
-  late final content = AdventContent.load();
-  final time = CampaignTime.moscow(clock: SystemClock());
+  late final content = AdventContent.load(updates: widget.updates);
+  late final time = CampaignTime.moscow(clock: widget.clock ?? SystemClock());
   @override
   Widget build(BuildContext context) => MaterialApp(debugShowCheckedModeBanner:false,
     theme: ThemeData(colorSchemeSeed:const Color(0xff284936),fontFamily:'packages/advent_calendar/Roboto'),

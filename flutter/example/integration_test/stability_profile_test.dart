@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import '../../test/fixtures/accepted_calendar.dart';
 import 'calendar_motion_test.dart' show Store;
 
 class ProfileClock implements AdventClock {
@@ -23,7 +24,7 @@ void main() {
     expect(kProfileMode, isTrue, reason: 'Run flutter drive --profile on a physical Android.');
     expect(Platform.isAndroid, isTrue);
     tzdata.initializeTimeZones();
-    final content = await AdventContent.load(), store = Store(), time = CampaignTime.moscow(clock: ProfileClock());
+    final content = AdventContent.decode(acceptedCalendarJson), store = Store(), time = CampaignTime.moscow(clock: ProfileClock());
     await t.pumpWidget(MaterialApp(home: AdventCalendarScreen(content: content, time: time,
       progress: AdventProgress(calendar: content.calendar, time: time, repository: store))));
     await t.pump(const Duration(seconds: 4));

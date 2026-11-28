@@ -1,12 +1,12 @@
 // Real browser acceptance of generated variants using the existing QA preview.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
-const {ROOT,readContent,renderHtml}=require('./content.cjs'),{cases}=require('./content-test-fixtures.cjs');
+const {ROOT,renderHtml}=require('./content.cjs'),{baseline:master,cases}=require('./content-test-fixtures.cjs');
 async function main(){
- const master=readContent(),data=cases(master),template=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
+ const data=cases(),template=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
  const folder=path.join(ROOT,'build/content-preview');fs.mkdirSync(folder,{recursive:true});
  const file=path.join(folder,'calendar.html'),url=pathToFileURL(file).href;
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.ADVENT_BROWSER_EXECUTABLE});
  try{
   const context=await browser.newContext({viewport:{width:390,height:844},timezoneId:'Europe/Moscow',reducedMotion:'reduce'});
   const page=await context.newPage(),errors=[];

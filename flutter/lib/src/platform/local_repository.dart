@@ -25,6 +25,12 @@ class LocalAdventRepository implements ProgressRepository, SavedAdviceRepository
       : _scope = base64Url.encode(utf8.encode(userId)) {
     if (userId.isEmpty) throw ArgumentError.value(userId, 'userId');
   }
+  LocalAdventRepository._bound(this.storage, this.calendar, this._scope);
+
+  /// Projects the same persistent facts onto a new snapshot of this campaign.
+  LocalAdventRepository withCalendar(AdventCalendar snapshot) =>
+      identical(calendar, snapshot) ? this : LocalAdventRepository._bound(storage, snapshot, _scope);
+
   static final _claims=<String,Future<void>>{};
   @override
   Future<Set<String>> readSurprises(String campaignId)=>_read(campaignId,'revealed',calendar.days.where((d)=>d.revealOnDate));

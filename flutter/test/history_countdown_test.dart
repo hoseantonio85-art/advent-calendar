@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'visual_test.dart' show VisualStore, TestAssets;
+import 'fixtures/accepted_calendar.dart';
 
 class CountdownClock implements AdventClock {
   DateTime value = DateTime.utc(2026, 12, 15, 9, 5, 7);
@@ -20,7 +21,7 @@ void main() {
   late AdventContent content;
   setUpAll(() async {
     tzdata.initializeTimeZones();
-    content = AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+    content = AdventContent.decode(acceptedCalendarJson);
     for (final font in [('Yeseva One', 'YesevaOne-Regular.ttf'), ('Roboto', 'Roboto-Variable.ttf')]) {
       await (FontLoader('packages/advent_calendar/${font.$1}')
         ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/${font.$2}').readAsBytesSync())))).load();

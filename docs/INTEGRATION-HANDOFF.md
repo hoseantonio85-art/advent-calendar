@@ -155,7 +155,10 @@ user-scoped store/progress/keys; не очищать все preferences host и 
 редакция, не ограничение runtime. Master: content/calendar_2026.json полного
 checkout. Правка → node tools/generate-content.cjs → --check/CI/review → новый
 package ref/host lock → **новая сборка и выпуск host**. Готовый SHA уже содержит
-generated asset; HTML/master/Node в runtime не загружаются. [Редакторская инструкция](CONTENT-EDITOR.md).
+generated asset; HTML/master/Node в runtime не загружаются. Это порядок для
+зафиксированной в этом handoff ревизии `1d71193`. Ветка удалённого контента
+готовит явное подключение источника в `AdventContent.load()` при следующем
+обновлении хоста после согласования публичности. [Редакторская инструкция](CONTENT-EDITOR.md) · [Новый контракт](REMOTE-CONTENT.md)
 Сохранить userId/campaignId/dayId/advent.v1; при смене identity/schema нужна миграция.
 
 Package поставляет UI/domain/content/local adapters. Host владеет auth/userId,

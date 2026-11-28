@@ -1,9 +1,9 @@
-import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as zones;
+import 'fixtures/accepted_calendar.dart';
 
 class Clock implements AdventClock {
   Clock(this.value); DateTime value;
@@ -16,7 +16,7 @@ class Memory implements AdventBoolStorage {
 }
 void main() {
   setUpAll(zones.initializeTimeZones);
-  final content=AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+  final content=AdventContent.decode(acceptedCalendarJson);
   String id(int day)=>content.calendar.days[day-1].id;
   LocalAdventRepository repo(Memory data)=>LocalAdventRepository(storage:data,calendar:content.calendar,userId:'owner');
   Future<void> mount(WidgetTester tester,Clock clock,LocalAdventRepository store)async{
