@@ -51,8 +51,11 @@ class MemoryProgress implements AdventBoolStorage {
 }
 
 class MoscowClock implements AdventClock {
+  MoscowClock([this.day = 3]);
+  final int day;
+
   @override
-  DateTime nowUtc() => DateTime.utc(2026, 12, 3, 12);
+  DateTime nowUtc() => DateTime.utc(2026, 12, day, 12);
 }
 
 class Scenario {
@@ -399,6 +402,99 @@ void main() {
     await tapDay(3);
     expect(find.text('Совет сохранён'), findsOneWidget);
     expect(memory.values, savedFacts);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Internet QA moves the artwork and wide tile from 14 to 16',
+      (t) async {
+    String fixture(String stage) {
+      final process = Process.runSync(
+          'node', ['../tools/remote-content-internet-fixture.cjs', stage],
+          stdoutEncoding: utf8, stderrEncoding: utf8);
+      expect(process.exitCode, 0, reason: process.stderr as String);
+      return process.stdout as String;
+    }
+
+    final tester = Scenario(),
+        time = CampaignTime.moscow(clock: MoscowClock(14));
+    var body = fixture('baseline');
+    final source = tester.configure(() => _reply(body));
+    final load = AdventContent.load(
+        bundle: TestBundle(fixture('embedded')), updates: source);
+    await t.pump();
+    final old = await load;
+    final store = LocalAdventRepository(
+        storage: MemoryProgress(),
+        calendar: old.calendar,
+        userId: 'internet-test');
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!),
+      home: AdventCalendarScreen(
+          content: old,
+          time: time,
+          savedAdvice: store,
+          progress: AdventProgress(
+              calendar: old.calendar, time: time, repository: store)),
+    ));
+    await t.pump();
+
+    Finder tile(int day) => find.byKey(ValueKey('day-$day'));
+    double width(int day) => t.getSize(tile(day)).width;
+    double row(int day) => t.getTopLeft(tile(day)).dy;
+    Finder ornament(int day) => find.descendant(
+        of: tile(day),
+        matching: find.byWidgetPredicate((widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName.endsWith('/orb.webp')));
+    Future<void> open(int day) async {
+      await t.ensureVisible(tile(day));
+      await t.tap(tile(day));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> close() async {
+      await t.tap(find.byTooltip('Закрыть'));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> publish(String stage) async {
+      body = fixture(stage);
+      tester.advance();
+      await source.refresh();
+      await t.pump();
+    }
+
+    expect(source.snapshots.value!.contentVersion, 2);
+    expect(width(14), greaterThan(width(16)));
+    expect(row(14), row(13));
+    expect(row(16), row(15));
+    expect(ornament(14), findsOneWidget);
+    expect(ornament(16), findsNothing);
+    await open(14);
+    expect(find.textContaining('18:30'), findsWidgets);
+    await publish('time');
+    expect(find.textContaining('18:30'), findsWidgets);
+    await close();
+    await open(14);
+    expect(find.textContaining('19:00'), findsWidgets);
+    await close();
+    await publish('move');
+    expect(width(16), greaterThan(width(14)));
+    expect(row(14), row(15));
+    expect(row(16), row(17));
+    expect(ornament(14), findsNothing);
+    expect(ornament(16), findsOneWidget);
+    await open(14);
+    expect(find.text('Тестовый совет №14'), findsWidgets);
+    await close();
+    await open(16);
+    expect(find.textContaining('19:00'), findsWidgets);
+    expect(find.text('Тестовая встреча «Снежный шар»'), findsWidgets);
+    await close();
+    expect(find.text('1 / 31'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

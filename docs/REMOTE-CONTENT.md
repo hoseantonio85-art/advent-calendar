@@ -83,6 +83,8 @@ final content = await AdventContent.load(bundle: bundle, updates: contentUpdates
 
 ## Ручная приёмка без переустановки APK
 
+Для проверки по HTTPS с телефона есть отдельная [интернет-сборка и сценарии](REMOTE-CONTENT-INTERNET-QA.md).
+
 Нужен Android ARM64 с USB-отладкой и локальный Node.js 22. Тестовая APK
 `com.example.advent_demo.remotecontent` ставится рядом с обычным demo.
 Тестовый экран использует 14 декабря по Москве. USB-проброс ведёт на
