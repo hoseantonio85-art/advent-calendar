@@ -17,6 +17,7 @@ class AdventContentUpdates {
     }
   }
 
+  /// GitHub Pages endpoint for demos and tests. Production hosts supply their own URL.
   static const pagesEndpoint =
       'https://hoseantonio85-art.github.io/advent-calendar/flutter/assets/advent/calendar_2026.json';
   static const minimumInterval = Duration(minutes: 5);

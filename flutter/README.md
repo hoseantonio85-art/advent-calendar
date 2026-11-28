@@ -58,9 +58,11 @@ Master — `../content/calendar_2026.json`, 31 дата и переменное 
 Из корня полного репозитория: `node tools/generate-content.cjs`, затем
 `node tools/generate-content.cjs --check`. Результат — standalone HTML и прежний
 runtime asset `assets/advent/calendar_2026.json`; HTML/Node при работе package
-не исполняются. Пакет поддерживает опциональный `AdventContentUpdates`: хост
-подключает источник один раз после согласования. Для `1d71193` и хостов без
-источника контент по-прежнему входит в APK. [Удалённый контент](../docs/REMOTE-CONTENT.md)
+не исполняются. Пакет поддерживает опциональный `AdventContentUpdates`. SecondWing
+передаёт этому объекту постоянный HTTPS-адрес со своей инфраструктуры и
+заменяет по нему JSON, вручную полученный от Advent Calendar. GitHub Pages
+используется для demo и тестов. Встроенный JSON остаётся в APK для работы
+без сети. [Регламент передачи](../docs/SECONDWING-CONTENT-DELIVERY.md)
 
 Demo main **0.1.137.1** и PR APK **0.1.143.1** — отдельная тестовая линия
 с разными сертификатами; appId/ключ/versionCode принадлежат demo.
