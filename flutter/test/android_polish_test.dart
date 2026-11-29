@@ -1,9 +1,9 @@
-import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import 'fixtures/accepted_calendar.dart';
 
 class _Clock implements AdventClock {
   @override
@@ -18,7 +18,7 @@ class _Store implements ProgressRepository {
 }
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final content = AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+  final content = AdventContent.decode(acceptedCalendarJson);
   Future<_Store> mount(WidgetTester tester, {double scale = 1, bool reduced = true}) async {
     tester.view.physicalSize = const Size(360, 1000);
     tester.view.devicePixelRatio = 1;

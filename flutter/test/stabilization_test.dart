@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +7,7 @@ import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'visual_test.dart' show TestAssets;
+import 'fixtures/accepted_calendar.dart';
 
 class StableClock implements AdventClock {
   @override
@@ -48,7 +48,7 @@ class FailingActions implements AdventSystemActions {
 
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final content = AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+  final content = AdventContent.decode(acceptedCalendarJson);
   Future<void> mount(WidgetTester t, RaceStore store, {String user = 'a', AdventSystemActions? actions}) async {
     t.view.physicalSize = const Size(390, 1000); t.view.devicePixelRatio = 1;
     final time = CampaignTime.moscow(clock: StableClock());

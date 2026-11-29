@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'fixtures/accepted_calendar.dart';
 
 class Clock implements AdventClock {
   Clock(this.value);
@@ -19,7 +19,7 @@ class Store implements ProgressRepository {
   Future<void> recordOpened(String campaignId, String dayId) async { ids.add(dayId); }
 }
 void main() {
-  final source = File('assets/advent/calendar_2026.json').readAsStringSync();
+  final source = acceptedCalendarJson;
   final content = AdventContent.decode(source), calendar = content.calendar;
   setUpAll(tzdata.initializeTimeZones);
   test('31 unique days, 14 events, 17 advice, immutable source', () {

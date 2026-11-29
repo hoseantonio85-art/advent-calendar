@@ -1,9 +1,9 @@
-import 'dart:io';
 import 'package:flutter/rendering.dart' show Rect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'fixtures/accepted_calendar.dart';
 
 class Memory implements AdventBoolStorage {
   final values = <String,bool>{};
@@ -14,7 +14,7 @@ class Memory implements AdventBoolStorage {
 }
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final data=AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+  final data=AdventContent.decode(acceptedCalendarJson);
   const campaign=AdventProgress.campaignId;
   LocalAdventRepository repo(Memory memory,String user) => LocalAdventRepository(storage:memory,calendar:data.calendar,userId:user);
   test('persistent contract survives reconstruction and concurrent opens; users isolated', () async {

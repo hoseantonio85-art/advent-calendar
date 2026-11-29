@@ -11,6 +11,7 @@ import 'package:timezone/data/latest.dart' as zones;
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'visual_test.dart' show TestAssets, VisualClock, VisualStore;
+import 'fixtures/accepted_calendar.dart';
 
 class PendingStore extends VisualStore {
   final gate = Completer<void>();
@@ -48,23 +49,28 @@ class ReorderedStore extends VisualStore {
 
 void main() {
   setUpAll(zones.initializeTimeZones);
-  final source = File('assets/advent/calendar_2026.json').readAsStringSync();
+  final source = acceptedCalendarJson;
   final content = AdventContent.decode(source);
   const mapUrl = 'https://yandex.com/maps/org/navka_arena/26422616706/';
 
   Future<VisualStore> mount(WidgetTester t, {VisualStore? store, double width = 390,
-    double scale = 1, int day = 14, AdventSystemActions? actions}) async {
+    double scale = 1, int day = 14, AdventSystemActions? actions,
+    bool animate = false}) async {
     t.view.physicalSize = Size(width, 844); t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize); addTearDown(t.view.resetDevicePixelRatio);
     final repository = store ?? VisualStore();
     final time = CampaignTime.moscow(clock: VisualClock(DateTime.utc(2026, 12, day, 9)));
     await t.pumpWidget(DefaultAssetBundle(bundle: TestAssets(), child: MaterialApp(
       builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(
-        disableAnimations: true, textScaler: TextScaler.linear(scale)), child: child!),
+        disableAnimations: !animate, textScaler: TextScaler.linear(scale)), child: child!),
       home: AdventCalendarScreen(content: content, time: time,
         progress: AdventProgress(calendar: content.calendar, time: time, repository: repository),
         savedAdvice: repository, actions: actions))));
-    await t.pumpAndSettle();
+    if (animate) {
+      await t.pump();
+    } else {
+      await t.pumpAndSettle();
+    }
     return repository;
   }
   Future<void> open(WidgetTester t, int day) async {
@@ -126,26 +132,93 @@ void main() {
     expect(t.takeException(), isNull); await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('reached advice uses one stable-position indicator through save/remove; future stays closed', (t) async {
-    final store = await mount(t, day: 10);
+  testWidgets('past advice gains and loses only its heart through save/remove', (t) async {
+    final store = await mount(t, day: 11);
     final tile = find.byKey(const ValueKey('day-10'));
     await t.ensureVisible(tile); await t.pumpAndSettle();
-    final star = find.descendant(of: tile, matching: find.byKey(const ValueKey('advice-star-indicator')));
+    final star = find.descendant(of: tile, matching: find.byKey(const ValueKey('current-day-star')));
     final heart = find.descendant(of: tile, matching: find.byKey(const ValueKey('advice-saved-indicator')));
-    expect(star, findsOneWidget); expect(heart, findsNothing);
-    final original = t.getRect(star);
+    expect(star, findsNothing); expect(heart, findsNothing);
     await open(t, 10);
     await t.ensureVisible(find.text('Сохранить совет')); await t.tap(find.text('Сохранить совет')); await t.pumpAndSettle();
     await close(t);
-    expect(star, findsNothing); expect(heart, findsOneWidget); expect(t.getRect(heart), original);
+    expect(star, findsNothing); expect(heart, findsOneWidget);
     expect(store.saved, {content.calendar.days[9].id});
     await open(t, 10); await t.ensureVisible(find.text('Совет сохранён'));
     await t.tap(find.text('Совет сохранён')); await t.pumpAndSettle(); await close(t);
-    expect(star, findsOneWidget); expect(heart, findsNothing); expect(store.saved, isEmpty);
-    final past = find.byKey(const ValueKey('day-3')), future = find.byKey(const ValueKey('day-21'));
-    expect(find.descendant(of: past, matching: find.byKey(const ValueKey('advice-star-indicator'))), findsOneWidget);
-    expect(find.descendant(of: future, matching: find.byKey(const ValueKey('advice-star-indicator'))), findsNothing);
+    expect(star, findsNothing); expect(heart, findsNothing); expect(store.saved, isEmpty);
     expect(t.takeException(), isNull); await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('current advice swaps star and heart in the same gold-framed slot', (t) async {
+    await mount(t, day: 10);
+    final tile = find.byKey(const ValueKey('day-10'));
+    await t.ensureVisible(tile);
+    await t.pumpAndSettle();
+    final current = find.byKey(const ValueKey('current-day-indicator'));
+    final heart = find.descendant(of: tile, matching: find.byKey(const ValueKey('advice-saved-indicator')));
+    final star = find.byKey(const ValueKey('current-day-star'));
+    expect(current, findsOneWidget);
+    expect(find.descendant(of: tile, matching: current), findsOneWidget);
+    expect(current, paints..rrect(style: PaintingStyle.stroke));
+    expect(find.descendant(of: tile, matching: star), findsOneWidget);
+    expect(star, paints..path(style: PaintingStyle.fill));
+    final slot = t.getRect(star);
+    await open(t, 10);
+    await t.ensureVisible(find.text('Сохранить совет'));
+    await t.tap(find.text('Сохранить совет'));
+    await t.pumpAndSettle();
+    await close(t);
+    expect(star, findsNothing);
+    expect(t.getRect(heart), slot);
+    expect(find.descendant(of: tile, matching: current), findsOneWidget);
+    await open(t, 10);
+    await t.ensureVisible(find.text('Совет сохранён'));
+    await t.tap(find.text('Совет сохранён'));
+    await t.pumpAndSettle();
+    await close(t);
+    expect(heart, findsNothing);
+    expect(t.getRect(star), slot);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('animated grid has only one indicator per date through the heart shimmer', (t) async {
+    // Include a saved future advice and a stale saved fact under an event.
+    final store = VisualStore()
+      ..saved.addAll([2, 3, 6, 10, 12].map((day) => content.calendar.days[day - 1].id));
+    final star = find.byKey(const ValueKey('current-day-star'));
+    final heart = find.byKey(const ValueKey('advice-saved-indicator'));
+    final frame = find.byKey(const ValueKey('current-day-indicator'));
+    Finder tile(int day) => find.byKey(ValueKey('day-$day'));
+    Finder inside(int day, Finder marker) => find.descendant(of: tile(day), matching: marker);
+    void check(int today, {required int? starDay, required List<int> hearts}) {
+      expect(frame, today == 0 || today == 32 ? findsNothing : findsOneWidget);
+      if (today != 0 && today != 32) expect(inside(today, frame), findsOneWidget);
+      expect(star, starDay == null ? findsNothing : findsOneWidget);
+      if (starDay != null) expect(inside(starDay, star), findsOneWidget);
+      expect(heart, findsNWidgets(hearts.length));
+      for (final day in hearts) {
+        expect(inside(day, heart), findsOneWidget);
+        expect(inside(day, star), findsNothing);
+      }
+    }
+    for (final (today, starDay, hearts) in <(int, int?, List<int>)>[
+      (0, null, []), (3, null, [3]), (4, 4, [3]), (5, 5, [3]),
+      (8, 8, [3, 6]), (10, null, [3, 6, 10]), (15, 15, [3, 6, 10, 12]),
+      (32, null, [3, 6, 10, 12]),
+    ]) {
+      await mount(t, day: today, store: store, animate: true);
+      check(today, starDay: starDay, hearts: hearts);
+      await t.pump(const Duration(milliseconds: 6600));
+      check(today, starDay: starDay, hearts: hearts);
+      if (hearts.isNotEmpty) {
+        final paint = find.descendant(of: inside(hearts.first, heart), matching: find.byType(CustomPaint));
+        expect(paint, paints..path(color: const Color(0xffe04460))..clipPath()..rect());
+      }
+      await t.pump(const Duration(milliseconds: 1800));
+      check(today, starDay: starDay, hearts: hearts);
+      await t.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('14/17/18 places, external URL, unavailable/error and retry; old host actions stay compatible', (t) async {

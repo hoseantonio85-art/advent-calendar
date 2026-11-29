@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../content/content.dart';
 import '../domain/calendar.dart';
 import '../platform/host.dart';
+import '../platform/local_repository.dart';
 
 part 'calendar_feedback.dart';
 part 'history_countdown.dart';
@@ -39,7 +40,13 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   String? _noticeMessage;
   int _noticeVersion = 0;
   Timer? _midnight;
+  Timer? _contentPoll;
+  bool _routeIsCurrent = true;
+  late DateTime _today;
   final _creditedDays = ValueNotifier<Set<String>>({});
+  late AdventContent _content;
+  late AdventProgress _progress;
+  SavedAdviceRepository? _savedAdvice;
   Set<String> _savedIds = {};
   String? _error;
   bool _opening = false;
@@ -52,23 +59,93 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     _heroMotion = AnimationController(vsync:this,duration:const Duration(seconds:9));
     _starMotion = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     _noticeMotion = AnimationController(vsync: this, duration: const Duration(milliseconds: 230), reverseDuration: const Duration(milliseconds: 180));
+    _today = widget.time.today;
+    final updates = widget.content.updates;
+    _bindContent(updates?.snapshots.value ?? widget.content);
+    updates?.snapshots.addListener(_receiveContent);
+    _refresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdventCalendarScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final updates = widget.content.updates;
+    if (!identical(oldWidget.content.updates, updates)) {
+      oldWidget.content.updates?.snapshots.removeListener(_receiveContent);
+      updates?.snapshots.addListener(_receiveContent);
+      _stopContentPolling();
+      _syncContentPolling();
+    }
+    if (oldWidget.content != widget.content || oldWidget.progress != widget.progress ||
+        oldWidget.time != widget.time || oldWidget.savedAdvice != widget.savedAdvice) {
+      _bindContent((_opening ? null : updates?.snapshots.value) ?? widget.content);
+      _refresh();
+    }
+  }
+
+  void _bindContent(AdventContent content) {
+    _content = content;
+    final repository = widget.progress.repository;
+    _progress = identical(content.calendar, widget.progress.calendar) ? widget.progress :
+        AdventProgress(calendar: content.calendar, time: widget.time,
+          repository: repository is LocalAdventRepository ? repository.withCalendar(content.calendar) : repository);
+    final savedAdvice = widget.savedAdvice;
+    _savedAdvice = savedAdvice is LocalAdventRepository ? savedAdvice.withCalendar(content.calendar) : savedAdvice;
+  }
+
+  void _receiveContent() {
+    final latest = widget.content.updates?.snapshots.value;
+    if (!mounted || _opening || latest == null || identical(_content, latest)) return;
+    setState(() => _bindContent(latest));
     _refresh();
   }
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) { _motion.stop(); _heroMotion.stop(); _starMotion.stop(); } else { _motion.repeat(); _heroMotion.repeat(); _starMotion.repeat(); }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _motion.stop(); _heroMotion.stop(); _starMotion.stop();
+    } else if (!_motion.isAnimating) {
+      _motion.repeat(); _heroMotion.repeat(); _starMotion.repeat();
+    }
+    _routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    _syncContentPolling();
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+    }
+    _syncContentPolling();
+  }
+
+  void _syncContentPolling() {
+    final updates = widget.content.updates;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (updates == null || !foreground || (!_routeIsCurrent && !_opening)) {
+      _stopContentPolling();
+      return;
+    }
+    if (_contentPoll != null) return;
+    unawaited(updates.refresh());
+    _contentPoll = Timer.periodic(AdventContentUpdates.minimumInterval, (_) {
+      unawaited(updates.refresh());
+    });
+  }
+
+  void _stopContentPolling() {
+    _contentPoll?.cancel();
+    _contentPoll = null;
   }
   Future<void> _refresh() async {
     if (!mounted) return;
     final revision = ++_refreshRevision, viewRevision = _viewRevision;
-    final progress = widget.progress, savedAdvice = widget.savedAdvice;
+    final progress = _progress, savedAdvice = _savedAdvice;
     _midnight?.cancel();
     final now = tz.TZDateTime.from(widget.time.clock.nowUtc(), widget.time.location);
+    final today = civilDate(now);
+    // The calendar date updates independently of asynchronous progress reads.
+    if (today != _today) setState(() => _today = today);
     final next = tz.TZDateTime(widget.time.location, now.year, now.month, now.day + 1);
     _midnight = Timer(next.difference(now), _refresh);
     try {
@@ -83,6 +160,8 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.content.updates?.snapshots.removeListener(_receiveContent);
+    _stopContentPolling();
     _midnight?.cancel(); _noticeTimer?.cancel(); _noticeEntry?.remove(); _noticeEntry?.dispose();
     _creditedDays.dispose(); _noticeMotion.dispose(); _starMotion.dispose(); _motion.dispose(); _heroMotion.dispose(); super.dispose();
   }
@@ -109,11 +188,12 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   }
 
   Future<void> _open(AdventDay day) async {
-    if (!widget.content.calendar.isAvailable(day, widget.time.today)) {
+    if (_opening) return;
+    final content = _content, savedAdvice = _savedAdvice;
+    if (!content.calendar.isAvailable(day, widget.time.today)) {
       _showClosedNotice((day.revealOnDate ? 'Сюрприз откроется ' : 'Откроется ') + day.date.day.toString() + ' декабря');
       return;
     }
-    if (_opening) return;
     _noticeTimer?.cancel(); ++_noticeVersion;
     _noticeEntry?.remove(); _noticeEntry?.dispose(); _noticeEntry = null; _noticeMessage = null;
     _opening = true;
@@ -123,14 +203,36 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
       final opening = _recordOpening(day);
       await showModalBottomSheet<void>(context: context, isScrollControlled: true,
         useSafeArea: true, enableDrag: true, sheetAnimationStyle: _calendarSheetMotion(context), showDragHandle: false, barrierColor:const Color(0xc202100c),shape:const RoundedRectangleBorder(borderRadius:BorderRadius.vertical(top:Radius.circular(27))),backgroundColor: const Color(0xfffaf2e6),
-        builder: (_) => _DaySheet(day: day, content: widget.content, time: widget.time,
-          actions: widget.actions, savedAdvice: widget.savedAdvice,opening:opening,onSaved:(){_refresh();}));
+        builder: (_) => _DaySheet(day: day, content: content, time: widget.time,
+          actions: widget.actions, savedAdvice: savedAdvice,opening:opening,onSaved:(){_refresh();}));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не удалось открыть день. Попробуйте ещё раз.')));
-    } finally { _opening = false; }
+    } finally { _closeSheet(); }
   }
+
+  Future<void> _openHistory() async {
+    if (_opening) return;
+    _opening = true;
+    final content = _content, saved = _savedIds;
+    try {
+      await showModalBottomSheet<void>(
+        context: context, isScrollControlled: true, useSafeArea: true, enableDrag: true, showDragHandle: false,
+        sheetAnimationStyle: _calendarSheetMotion(context), barrierColor: const Color(0xc202100c),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(27))),
+        backgroundColor: const Color(0xfffaf2e6),
+        builder: (_) => _HistorySheet(creditedDays: _creditedDays, content: content, time: widget.time, saved: saved));
+    } finally { _closeSheet(); }
+  }
+
+  void _closeSheet() {
+    _opening = false;
+    if (!mounted) return;
+    _receiveContent();
+    _syncContentPolling();
+  }
+
   Future<bool> _recordOpening(AdventDay day) async {
-    final progress = widget.progress;
+    final progress = _progress;
     ++_viewRevision; // Invalidate a snapshot begun before this write.
     try {
       if (!await progress.open(day.id)) return false;
@@ -156,9 +258,10 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 450),
       child: LayoutBuilder(builder: (context, constraints) {
         final width = constraints.maxWidth;
+        final today = _today;
         final rows = <List<AdventDay>>[];
         var row = <AdventDay>[], used = 0;
-        for (final day in widget.content.calendar.days) {
+        for (final day in _content.calendar.days) {
           if (used + day.columns > 3) { rows.add(row); row = []; used = 0; }
           row.add(day); used += day.columns;
         }
@@ -173,21 +276,18 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
             const SizedBox(width: 10), const Expanded(child: Text('ДЕКАБРЬ ЧУДЕС · 2026',
               style: TextStyle(color: _gold, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w800))),
           ])),
-          _Hero(content: widget.content, motion: _heroMotion, stars: _starMotion, width: width),
-          _ProgressPanel(opened: _creditedDays.value.length, onTap: () => showModalBottomSheet<void>(
-            context: context, isScrollControlled: true, useSafeArea: true, enableDrag: true, showDragHandle: false,
-            sheetAnimationStyle: _calendarSheetMotion(context), barrierColor: const Color(0xc202100c),
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(27))),
-            backgroundColor: const Color(0xfffaf2e6),
-            builder: (_) => _HistorySheet(creditedDays: _creditedDays, content: widget.content, time: widget.time, saved: _savedIds))),
+          _Hero(content: _content, motion: _heroMotion, stars: _starMotion, width: width),
+          _ProgressPanel(opened: _creditedDays.value.length, onTap: _openHistory),
           if (_error != null) TextButton(onPressed: _refresh, child: Text(_error!, style: const TextStyle(color: _gold))),
-          for (final row in rows) Padding(padding: EdgeInsets.only(bottom: row == rows.last ? 0 : gap), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final row in rows) Padding(key: ValueKey('row-${row.first.id}'),
+            padding: EdgeInsets.only(bottom: row == rows.last ? 0 : gap), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (var i = 0; i < row.length; i++) ...[
               if (i > 0) SizedBox(width: gap),
-              SizedBox(width: ((width - (width <= 380 ? 24 : 32) - gap * 2) / 3) * row[i].columns + gap * (row[i].columns - 1),
+              SizedBox(key: ValueKey(row[i].id),
+                width: ((width - (width <= 380 ? 24 : 32) - gap * 2) / 3) * row[i].columns + gap * (row[i].columns - 1),
                 height: tileHeight * math.max(1, MediaQuery.textScalerOf(context).scale(1)),
-                child: _Tile(day: row[i], viewportWidth: width, content: widget.content, date: widget.time.today,
-                  available: widget.content.calendar.isAvailable(row[i], widget.time.today),
+                child: _Tile(day: row[i], viewportWidth: width, content: _content, date: today,
+                  available: _content.calendar.isAvailable(row[i], today),
                   motion: _motion, saved:_savedIds.contains(row[i].id), onTap: () => _open(row[i])))
             ]
           ])),
@@ -309,7 +409,9 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final event=day.event, n=day.date.day, width=viewportWidth;
     final small=width<=335, compact=width<=380, wide=day.columns==2;
-    final today=civilDate(day.date)==date, past=civilDate(day.date).isBefore(date);
+    final dayDate = civilDate(day.date);
+    final today = dayDate == date, past = dayDate.isBefore(date);
+    final showSavedHeart = event == null && saved && (today || past);
     final light=event==null && (n%4==1 || n%4==2), locked=!available;
     final radius=compact?15.0:17.0;
     var artSize=wide?(compact?126.0:142.0):(compact?86.0:96.0);
@@ -335,7 +437,7 @@ class _Tile extends StatelessWidget {
     final brightness=past? .93:locked&&light? .96:1.0;
     if(day.revealOnDate&&!available)return KeyedSubtree(key:ValueKey('day-$n'),child:_SurpriseTile(day:day,onTap:onTap));
     return Semantics(key:ValueKey('day-$n'),button:true,enabled:true,onTap:onTap,excludeSemantics:true,
-      label:'$n декабря, ${event!=null?'мероприятие: ${day.title}':available?'совет дня: ${day.title}${saved?', совет сохранён':''}':'закрыто, совет откроется $n декабря'}',
+      label:'$n декабря, ${event!=null?'мероприятие: ${day.title}':available?'совет дня: ${day.title}${showSavedHeart?', совет сохранён':''}':'закрыто, совет откроется $n декабря'}',
       child:RepaintBoundary(child:Opacity(opacity:opacity,child:ColorFiltered(colorFilter:_cardFilter(saturation,brightness),
         child:Material(color:Colors.transparent,borderRadius:BorderRadius.circular(radius),clipBehavior:Clip.antiAlias,
           child:InkWell(onTap:onTap,child:Stack(children:[
@@ -361,12 +463,13 @@ class _Tile extends StatelessWidget {
                   style:TextStyle(color:const Color(0xfff9f7ee),fontSize:titleSize,height:1.13,letterSpacing:-.025*titleSize,fontWeight:FontWeight.w700,
                     shadows:const [Shadow(color:Color(0x99250c0b),offset:Offset(0,1),blurRadius:10)]))))),
             ],
-            Positioned.fill(child:IgnorePointer(child:AnimatedBuilder(animation:motion,builder:(_,__)=>CustomPaint(painter:_WinterPainter(day:n,phase:motion.value,today:today,snow:event==null,locked:locked,radius:radius))))),
-            if(event==null&&available)
-              Positioned(top:9,right:10,child:saved
+            Positioned.fill(child:IgnorePointer(child:AnimatedBuilder(animation:motion,builder:(_,__)=>CustomPaint(
+              key:today?const ValueKey('current-day-indicator'):null,
+              painter:_WinterPainter(day:n,phase:motion.value,today:today,snow:event==null,locked:locked,radius:radius))))),
+            if (showSavedHeart || today)
+              Positioned(top:9,right:10,child:showSavedHeart
                 ? const _SavedHeart(key:ValueKey('advice-saved-indicator'))
-                : const CustomPaint(key:ValueKey('advice-star-indicator'),size:Size.square(17),painter:_SparkPainter(_gold)))
-            else if(today)const Positioned(top:9,right:10,child:CustomPaint(size:Size.square(17),painter:_SparkPainter(_gold))),
+                : const CustomPaint(key:ValueKey('current-day-star'),size:Size.square(17),painter:_SparkPainter(_gold))),
           ])),
         )))));
   }

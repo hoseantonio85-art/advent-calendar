@@ -1,12 +1,12 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as data;
 import 'package:timezone/timezone.dart' as tz;
+import 'fixtures/accepted_calendar.dart';
 class Clock implements AdventClock{Clock(this.now);DateTime now;@override DateTime nowUtc()=>now;}
 class Memory implements AdventBoolStorage{final values=<String,bool>{};@override Future<bool?> read(String key)async=>values[key];@override Future<void> write(String key,bool v)async{values[key]=v;}}
 void main(){
- final calendar=AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync()).calendar;
+ final calendar=AdventContent.decode(acceptedCalendarJson).calendar;
  setUpAll(data.initializeTimeZones);
  test('four surprises unlock at Moscow midnight, independently of device/year',(){
    expect(calendar.days.where((d)=>d.revealOnDate).map((d)=>d.date.day).toList(),[4,9,11,15]);

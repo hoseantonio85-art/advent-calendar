@@ -1,9 +1,9 @@
-import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
+import 'fixtures/accepted_calendar.dart';
 
 class Clock implements AdventClock {
   DateTime value = DateTime.parse('2026-12-02T12:00:00Z');
@@ -19,7 +19,7 @@ class Store implements ProgressRepository {
 }
 void main() {
   setUpAll(tzdata.initializeTimeZones);
-  final content = AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync());
+  final content = AdventContent.decode(acceptedCalendarJson);
   for (final width in [320.0, 360.0, 390.0, 430.0]) {
     testWidgets('native route fits $width at normal and enlarged text', (tester) async {
       tester.view.physicalSize = Size(width, 1000); tester.view.devicePixelRatio = 1;

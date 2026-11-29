@@ -3,6 +3,8 @@ const fs=require('node:fs'),path=require('node:path');
 const ROOT=path.resolve(__dirname,'..');
 const THEMES=['ruby','green','moss','purple','sand','ice','night'];
 const SURPRISE_DAYS=[4,9,11,15];
+const MAP_HOSTS=new Set(['yandex.com','yandex.ru','maps.google.com','maps.apple.com']);
+const MAX_CONTENT_BYTES=256*1024;
 const BLOCKS={days:'ADVENT DAYS',advice:'ADVENT ADVICE ART',surprises:'ADVENT SURPRISES'};
 function fail(where,message){throw Error(`${where}: ${message}`);}
 function object(value,where,keys){
@@ -16,8 +18,9 @@ function card(value,where,assets,advice=false){
  if(!(advice?['','alt']:THEMES).includes(value.theme))fail(where,'unsupported theme');
 }
 function validateContent(data,{root=ROOT}={}){
- object(data,'content',['$schema','format','schemaVersion','campaignId','year','month','assets','days']);
+ object(data,'content',['$schema','format','schemaVersion','contentVersion','campaignId','year','month','assets','days']);
  if(data.format!=='advent-content'||data.schemaVersion!==1||data.campaignId!=='december-2026'||data.year!==2026||data.month!==12)fail('content','unsupported format/schema/campaign');
+ if(!Number.isInteger(data.contentVersion)||data.contentVersion<1||data.contentVersion>2147483647)fail('content','contentVersion must be an integer in 1..2147483647');
  if(!data.assets||Array.isArray(data.assets)||typeof data.assets!=='object'||!Object.keys(data.assets).length)fail('assets','required catalogue');
  const assetBase=path.resolve(root,'flutter','assets');
  for(const [key,file] of Object.entries(data.assets)){
@@ -36,7 +39,7 @@ function validateContent(data,{root=ROOT}={}){
   for(const field of ['title','text','action'])text(day.advice[field],where+'.advice.'+field);
   card(day.advice,where+'.advice',data.assets,true);
   if(typeof day.revealOnDate!=='boolean')fail(where,'revealOnDate must be explicit boolean');
-  if(day.revealOnDate&&!SURPRISE_DAYS.includes(Number(day.date.slice(-2))))fail(where,'surprise date is not approved');
+  if(day.revealOnDate!==SURPRISE_DAYS.includes(Number(day.date.slice(-2))))fail(where,'surprise flag must match the approved date');
   if(!Object.hasOwn(day,'event'))fail(where,'event must be an object or explicit null');
   if(day.event!==null){
    const event=day.event;
@@ -45,11 +48,11 @@ function validateContent(data,{root=ROOT}={}){
    if(Object.hasOwn(event,'mapUrl')){
     const value=event.mapUrl;
     let url;try{url=new URL(value);}catch{}
-    if(typeof value!=='string'||!/^https:\/\//.test(value)||/[\s\\]/.test(value)||/%(?![\da-f]{2})/i.test(value)||!url?.hostname||url.username||url.password)fail(where+'.event.mapUrl','expected an absolute HTTPS URL without credentials or whitespace');
+    if(typeof value!=='string'||!/^https:\/\//.test(value)||/[\s\\\x00-\x1f\x7f]/.test(value)||/%(?![\da-f]{2})/i.test(value)||/^https:\/\/[^/?#]*@/.test(value)||!MAP_HOSTS.has(url?.hostname)||url.port||(url.hostname.startsWith('yandex.')&&!/^\/maps(?:\/|$)/.test(url.pathname)))fail(where+'.event.mapUrl','expected an approved HTTPS map URL on port 443 without credentials or whitespace');
    }
    card(event,where+'.event',data.assets);
-   if(event.duration!==null&&(!Number.isInteger(event.duration)||event.duration<=0))fail(where,'duration must be positive minutes or null');
-   if(/^\d{1,2}:\d{2}$/.test(event.time)&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(event.time))fail(where,'invalid source time');
+   if(event.duration!==null&&(!Number.isInteger(event.duration)||event.duration<=0||event.duration>31*24*60))fail(where,'duration must be 1..44640 minutes or null');
+   if(/^\d+:\d+$/.test(event.time.trim())&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(event.time))fail(where,'invalid source time');
    if(event.cta!==undefined)text(event.cta,where+'.event.cta');
    if(event.sourceCopy!==undefined&&typeof event.sourceCopy!=='boolean')fail(where,'sourceCopy must be boolean');
    if(event.cardLines!==undefined){
@@ -65,7 +68,7 @@ function orderedDays(data){return [...data.days].sort((a,b)=>a.date.localeCompar
 function webEvent(event){if(!event)return null;const {columns,verification,...source}=event;return source;}
 function projectFlutter(data,{root=ROOT}={}){
  validateContent(data,{root});
- return {schemaVersion:1,campaignId:data.campaignId,year:data.year,month:data.month,assets:{...data.assets},days:orderedDays(data).map(day=>{
+ return {schemaVersion:1,contentVersion:data.contentVersion,campaignId:data.campaignId,year:data.year,month:data.month,assets:{...data.assets},days:orderedDays(data).map(day=>{
   const e=day.event,style=e||day.advice;
   const item={id:day.id,date:day.date,kind:e?'event':'advice',title:style.title,art:style.art,columns:style.columns,theme:style.theme,
    advice:{title:day.advice.title,text:day.advice.text,action:day.advice.action},
@@ -104,7 +107,9 @@ function renderHtml(template,data,options={}){
 }
 function generate({root=ROOT,check=false}={}){
  const data=readContent(root),file=path.join(root,'index.html'),html=fs.readFileSync(file,'utf8');
- const outputs=new Map([['index.html',renderHtml(html,data,{root})],['flutter/assets/advent/calendar_2026.json',JSON.stringify(projectFlutter(data,{root}),null,2)+'\n']]);
+ const bundle=JSON.stringify(projectFlutter(data,{root}),null,2)+'\n';
+ if(Buffer.byteLength(bundle)>MAX_CONTENT_BYTES)fail('generated content','Flutter/remote JSON exceeds 256 KiB');
+ const outputs=new Map([['index.html',renderHtml(html,data,{root})],['flutter/assets/advent/calendar_2026.json',bundle]]);
  const stale=[];
  for(const [name,expected] of outputs){
   const target=path.join(root,name),actual=fs.existsSync(target)?fs.readFileSync(target,'utf8').replace(/\r\n/g,'\n'):null;

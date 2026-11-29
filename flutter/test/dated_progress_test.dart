@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:advent_calendar/advent_calendar.dart';
 import 'package:timezone/data/latest.dart' as zones;
 import 'package:timezone/timezone.dart' as tz;
+import 'fixtures/accepted_calendar.dart';
 
 class Clock implements AdventClock {
   Clock(this.value);
@@ -24,7 +24,7 @@ class ViewsOnly implements ProgressRepository {
 }
 void main() {
   setUpAll(zones.initializeTimeZones);
-  final calendar = AdventContent.decode(File('assets/advent/calendar_2026.json').readAsStringSync()).calendar;
+  final calendar = AdventContent.decode(acceptedCalendarJson).calendar;
   String id(int day) => calendar.days[day-1].id;
   LocalAdventRepository repo(Memory storage, {String user = 'owner'}) =>
     LocalAdventRepository(storage: storage, calendar: calendar, userId: user);
