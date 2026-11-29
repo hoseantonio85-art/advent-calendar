@@ -423,13 +423,20 @@ void main() {
         bundle: TestBundle(fixture('embedded')), updates: source);
     await t.pump();
     final old = await load;
+    final memory = MemoryProgress();
     final store = LocalAdventRepository(
-        storage: MemoryProgress(),
-        calendar: old.calendar,
+        storage: memory, calendar: old.calendar, userId: 'internet-test');
+    final priorAdvice = LocalAdventRepository(
+        storage: memory,
+        calendar: AdventContent.decode(fixture('move')).calendar,
         userId: 'internet-test');
+    await store.setSaved(AdventProgress.campaignId, 'december-2026-13', true);
+    await store.setSaved(AdventProgress.campaignId, 'december-2026-16', true);
+    await priorAdvice.setSaved(
+        AdventProgress.campaignId, 'december-2026-14', true);
     await t.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          data: MediaQuery.of(context).copyWith(disableAnimations: false),
           child: child!),
       home: AdventCalendarScreen(
           content: old,
@@ -443,11 +450,25 @@ void main() {
     Finder tile(int day) => find.byKey(ValueKey('day-$day'));
     Finder card(int day) =>
         find.byKey(ValueKey('december-2026-${day.toString().padLeft(2, '0')}'));
-    final currentEventStar = find.byKey(const ValueKey('current-event-star'));
-    void checkCurrent(int day) {
+    final star = find.byKey(const ValueKey('current-day-star'));
+    final heart = find.byKey(const ValueKey('advice-saved-indicator'));
+    void checkCurrent(int day, {required List<int> hearts}) {
       final marker = find.byKey(const ValueKey('current-day-indicator'));
       expect(marker, findsOneWidget);
       expect(find.descendant(of: tile(day), matching: marker), findsOneWidget);
+      if (hearts.contains(day)) {
+        expect(star, findsNothing);
+      } else {
+        expect(star, findsOneWidget);
+        expect(find.descendant(of: tile(day), matching: star), findsOneWidget);
+      }
+      expect(heart, findsNWidgets(hearts.length));
+      for (final savedDay in hearts) {
+        expect(find.descendant(of: tile(savedDay), matching: heart),
+            findsOneWidget);
+        expect(
+            find.descendant(of: tile(savedDay), matching: star), findsNothing);
+      }
       for (var n = 1; n <= 31; n++) {
         expect(card(n), findsOneWidget);
       }
@@ -464,11 +485,13 @@ void main() {
     Future<void> open(int day) async {
       await t.ensureVisible(tile(day));
       await t.tap(tile(day));
+      await t.pump();
       await t.pump(const Duration(milliseconds: 400));
     }
 
     Future<void> close() async {
       await t.tap(find.byTooltip('Закрыть'));
+      await t.pump();
       await t.pump(const Duration(milliseconds: 400));
     }
 
@@ -480,9 +503,7 @@ void main() {
     }
 
     expect(source.snapshots.value!.contentVersion, 2);
-    checkCurrent(14);
-    expect(find.descendant(of: tile(14), matching: currentEventStar),
-        findsOneWidget);
+    checkCurrent(14, hearts: [13]);
     final originalCard = t.element(card(14));
     expect(width(14), greaterThan(width(16)));
     expect(row(14), row(13));
@@ -494,14 +515,15 @@ void main() {
     await publish('time');
     expect(find.textContaining('18:30'), findsWidgets);
     await close();
-    checkCurrent(14);
+    checkCurrent(14, hearts: [13]);
     expect(t.element(card(14)), same(originalCard));
     await open(14);
     expect(find.textContaining('19:00'), findsWidgets);
     await close();
     await publish('move');
-    checkCurrent(14);
-    expect(currentEventStar, findsNothing);
+    checkCurrent(14, hearts: [13, 14]);
+    await t.pump(const Duration(milliseconds: 6600));
+    checkCurrent(14, hearts: [13, 14]);
     expect(t.element(card(14)), same(originalCard));
     expect(width(16), greaterThan(width(14)));
     expect(row(14), row(15));
@@ -520,10 +542,7 @@ void main() {
     clock.value = DateTime.utc(2026, 12, 15, 21);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pump();
-    checkCurrent(16);
-    expect(currentEventStar, findsOneWidget);
-    expect(find.descendant(of: tile(16), matching: currentEventStar),
-        findsOneWidget);
+    checkCurrent(16, hearts: [13, 14]);
     await t.pumpWidget(const SizedBox());
   });
 

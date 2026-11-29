@@ -379,7 +379,9 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     final event=day.event, n=day.date.day, width=viewportWidth;
     final small=width<=335, compact=width<=380, wide=day.columns==2;
-    final today=civilDate(day.date)==date, past=civilDate(day.date).isBefore(date);
+    final dayDate = civilDate(day.date);
+    final today = dayDate == date, past = dayDate.isBefore(date);
+    final showSavedHeart = event == null && saved && (today || past);
     final light=event==null && (n%4==1 || n%4==2), locked=!available;
     final radius=compact?15.0:17.0;
     var artSize=wide?(compact?126.0:142.0):(compact?86.0:96.0);
@@ -405,7 +407,7 @@ class _Tile extends StatelessWidget {
     final brightness=past? .93:locked&&light? .96:1.0;
     if(day.revealOnDate&&!available)return KeyedSubtree(key:ValueKey('day-$n'),child:_SurpriseTile(day:day,onTap:onTap));
     return Semantics(key:ValueKey('day-$n'),button:true,enabled:true,onTap:onTap,excludeSemantics:true,
-      label:'$n декабря, ${event!=null?'мероприятие: ${day.title}':available?'совет дня: ${day.title}${saved?', совет сохранён':''}':'закрыто, совет откроется $n декабря'}',
+      label:'$n декабря, ${event!=null?'мероприятие: ${day.title}':available?'совет дня: ${day.title}${showSavedHeart?', совет сохранён':''}':'закрыто, совет откроется $n декабря'}',
       child:RepaintBoundary(child:Opacity(opacity:opacity,child:ColorFiltered(colorFilter:_cardFilter(saturation,brightness),
         child:Material(color:Colors.transparent,borderRadius:BorderRadius.circular(radius),clipBehavior:Clip.antiAlias,
           child:InkWell(onTap:onTap,child:Stack(children:[
@@ -434,12 +436,10 @@ class _Tile extends StatelessWidget {
             Positioned.fill(child:IgnorePointer(child:AnimatedBuilder(animation:motion,builder:(_,__)=>CustomPaint(
               key:today?const ValueKey('current-day-indicator'):null,
               painter:_WinterPainter(day:n,phase:motion.value,today:today,snow:event==null,locked:locked,radius:radius))))),
-            if(event==null&&available)
-              Positioned(top:9,right:10,child:saved
+            if (showSavedHeart || today)
+              Positioned(top:9,right:10,child:showSavedHeart
                 ? const _SavedHeart(key:ValueKey('advice-saved-indicator'))
-                : const CustomPaint(key:ValueKey('advice-star-indicator'),size:Size.square(17),painter:_SparkPainter(_gold)))
-            else if(today)const Positioned(top:9,right:10,child:CustomPaint(
-              key:ValueKey('current-event-star'),size:Size.square(17),painter:_SparkPainter(_gold))),
+                : const CustomPaint(key:ValueKey('current-day-star'),size:Size.square(17),painter:_SparkPainter(_gold))),
           ])),
         )))));
   }
