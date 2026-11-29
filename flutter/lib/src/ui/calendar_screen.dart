@@ -40,6 +40,8 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   String? _noticeMessage;
   int _noticeVersion = 0;
   Timer? _midnight;
+  Timer? _contentPoll;
+  bool _routeIsCurrent = true;
   late DateTime _today;
   final _creditedDays = ValueNotifier<Set<String>>({});
   late AdventContent _content;
@@ -62,7 +64,6 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     _bindContent(updates?.snapshots.value ?? widget.content);
     updates?.snapshots.addListener(_receiveContent);
     _refresh();
-    if (updates != null) unawaited(updates.refresh());
   }
 
   @override
@@ -72,7 +73,8 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
     if (!identical(oldWidget.content.updates, updates)) {
       oldWidget.content.updates?.snapshots.removeListener(_receiveContent);
       updates?.snapshots.addListener(_receiveContent);
-      if (updates != null) unawaited(updates.refresh());
+      _stopContentPolling();
+      _syncContentPolling();
     }
     if (oldWidget.content != widget.content || oldWidget.progress != widget.progress ||
         oldWidget.time != widget.time || oldWidget.savedAdvice != widget.savedAdvice) {
@@ -100,15 +102,40 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) { _motion.stop(); _heroMotion.stop(); _starMotion.stop(); } else { _motion.repeat(); _heroMotion.repeat(); _starMotion.repeat(); }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _motion.stop(); _heroMotion.stop(); _starMotion.stop();
+    } else if (!_motion.isAnimating) {
+      _motion.repeat(); _heroMotion.repeat(); _starMotion.repeat();
+    }
+    _routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
+    _syncContentPolling();
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refresh();
-      final updates = widget.content.updates;
-      if (updates != null) unawaited(updates.refresh());
     }
+    _syncContentPolling();
+  }
+
+  void _syncContentPolling() {
+    final updates = widget.content.updates;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (updates == null || !foreground || (!_routeIsCurrent && !_opening)) {
+      _stopContentPolling();
+      return;
+    }
+    if (_contentPoll != null) return;
+    unawaited(updates.refresh());
+    _contentPoll = Timer.periodic(AdventContentUpdates.minimumInterval, (_) {
+      unawaited(updates.refresh());
+    });
+  }
+
+  void _stopContentPolling() {
+    _contentPoll?.cancel();
+    _contentPoll = null;
   }
   Future<void> _refresh() async {
     if (!mounted) return;
@@ -134,6 +161,7 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.content.updates?.snapshots.removeListener(_receiveContent);
+    _stopContentPolling();
     _midnight?.cancel(); _noticeTimer?.cancel(); _noticeEntry?.remove(); _noticeEntry?.dispose();
     _creditedDays.dispose(); _noticeMotion.dispose(); _starMotion.dispose(); _motion.dispose(); _heroMotion.dispose(); super.dispose();
   }
@@ -198,7 +226,9 @@ class _CalendarState extends State<AdventCalendarScreen> with WidgetsBindingObse
 
   void _closeSheet() {
     _opening = false;
+    if (!mounted) return;
     _receiveContent();
+    _syncContentPolling();
   }
 
   Future<bool> _recordOpening(AdventDay day) async {

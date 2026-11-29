@@ -405,6 +405,68 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('polls only the foreground calendar and resumes on return',
+      (t) async {
+    final elapsed = Scenario();
+    final updates = elapsed.configure(() => _reply(_data(1)));
+    final loading = _open(updates);
+    await t.pump();
+    final content = await loading;
+    final store = LocalAdventRepository(
+        storage: MemoryProgress(),
+        calendar: content.calendar,
+        userId: 'polling-test');
+    final time = CampaignTime.moscow(clock: MoscowClock());
+    await t.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!),
+      home: AdventCalendarScreen(
+          content: content,
+          time: time,
+          savedAdvice: store,
+          progress: AdventProgress(
+              calendar: content.calendar, time: time, repository: store)),
+    ));
+    await t.pump();
+    expect(elapsed.requests, 1);
+
+    const interval = AdventContentUpdates.minimumInterval;
+    const second = Duration(seconds: 1);
+    await t.pump(interval - second);
+    expect(elapsed.requests, 1);
+    elapsed.advance();
+    await t.pump(second);
+    expect(elapsed.requests, 2);
+    elapsed.advance();
+    await t.pump(interval);
+    expect(elapsed.requests, 3);
+
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    elapsed.advance();
+    await t.pump(interval);
+    expect(elapsed.requests, 3);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    expect(elapsed.requests, 4);
+
+    final nav = Navigator.of(t.element(find.byType(AdventCalendarScreen)));
+    unawaited(nav.push<void>(MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(body: Text('Host route')),
+    )));
+    await t.pumpAndSettle();
+    elapsed.advance();
+    await t.pump(interval);
+    expect(elapsed.requests, 4);
+    nav.pop();
+    await t.pumpAndSettle();
+    expect(elapsed.requests, 5);
+    await t.pumpWidget(const SizedBox());
+    elapsed.advance();
+    await t.pump(interval);
+    expect(elapsed.requests, 5);
+  });
+
   testWidgets('Internet QA moves the artwork and wide tile from 14 to 16',
       (t) async {
     String fixture(String stage) {
@@ -512,7 +574,11 @@ void main() {
     expect(ornament(16), findsNothing);
     await open(14);
     expect(find.textContaining('18:30'), findsWidgets);
-    await publish('time');
+    body = fixture('time');
+    tester.advance();
+    await t.pump(AdventContentUpdates.minimumInterval);
+    await t.pump();
+    expect(source.snapshots.value!.contentVersion, 3);
     expect(find.textContaining('18:30'), findsWidgets);
     await close();
     checkCurrent(14, hearts: [13]);
